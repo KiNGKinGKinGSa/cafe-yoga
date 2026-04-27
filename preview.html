@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cafe Yoga</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: sans-serif;
+  color: #fff;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+  transition:1s;
+  overflow:hidden;
+}
+.day { background:#fbbf24; }
+.night { background:#0f172a; }
+
+.container { text-align:center; }
+
+.circle {
+  width:120px;height:120px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:40px;margin:20px auto;
+  background:rgba(255,255,255,0.2);
+  transition:4s;
+}
+
+button { margin:6px;padding:8px 14px;border-radius:10px;border:none; }
+
+#timer{ visibility:hidden; }
+
+.confetti{
+  position:fixed;
+  width:6px;
+  height:10px;
+  top:-10px;
+  opacity:0.9;
+  animation:fall var(--dur,7s) linear forwards;
+}
+
+@keyframes fall{
+  0%{transform:translate3d(0,0,0) rotate(0deg);}
+  100%{
+    transform:translate3d(var(--x,0px),110vh,0) rotate(720deg);
+    opacity:0;
+  }
+}
+
+.star{
+  position:fixed;
+  width:3px;height:3px;
+  border-radius:50%;
+  background:white;
+  opacity:0.3;
+  animation:twinkle 2s infinite alternate;
+}
+
+@keyframes twinkle{
+  from{opacity:0.2;}
+  to{opacity:1;}
+}
+</style>
+</head>
+
+<body class="night">
+
+<div class="container">
+<h2>Cafe Yoga</h2>
+
+<div class="circle" id="circle">🧘</div>
+<div id="guide">準備</div>
+<div id="timer"></div>
+
+<div>
+<button onclick="setMode('day')">朝</button>
+<button onclick="setMode('night')">夜</button>
+<button onclick="toggleSound()" id="soundBtn">🔊 音ON</button>
+</div>
+
+<div>
+<button onclick="start(180)">3分</button>
+<button onclick="start(300)">5分</button>
+<button onclick="start(420)">7分</button>
+<button onclick="stopMeditation()">ストップ</button>
+</div>
+</div>
+
+<script>
+let currentMode='night';
+let timerInt, breathInt, countdownInt;
+let audioCtx;
+let droneOsc, droneGain;
+let soundEnabled=true;
+let isRunning=false;
+
+// 初回クリックで確実にAudio有効化
+document.body.addEventListener('click', initAudio, { once:true });
+
+function toggleSound(){
+  soundEnabled=!soundEnabled;
+  document.getElementById("soundBtn").innerText =
+    soundEnabled ? "🔊 音ON" : "🔇 音OFF";
+
+  if(!soundEnabled){
+    try { droneOsc?.stop(); } catch(e){}
+    droneOsc=null;
+  }
+}
+
+function initAudio(){
+  if(!audioCtx){
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new Ctx();
+  }
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq,dur,gain=0.05){
+  if(!audioCtx || !soundEnabled || !isRunning) return;
+
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+
+  o.type='sine';
+  o.frequency.value=freq;
+
+  o.connect(g).connect(audioCtx.destination);
+
+  g.gain.setValueAtTime(gain,t);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+
+  o.start(t);
+  o.stop(t+dur);
+}
+
+function setMode(m){
+  currentMode=m;
+  document.body.className=m;
+}
+
+function stopMeditation(){
+  isRunning=false;
+
+  clearInterval(timerInt);
+  clearTimeout(breathInt);
+  clearInterval(countdownInt);
+
+  try{
+    droneGain?.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.5);
+    droneOsc?.stop(audioCtx.currentTime+0.5);
+  }catch(e){}
+
+  droneOsc=null;
+
+  const g=document.getElementById("guide");
+  const c=document.getElementById("circle");
+  const timer=document.getElementById("timer");
+
+  timer.style.visibility="visible";
+  timer.innerText="--:--";
+  g.innerText="いつでも戻ってこれる";
+  c.style.transform="scale(1)";
+
+  playTone(440,0.6,0.05);
+}
+
+function start(duration){
+  clearInterval(timerInt);
+  clearTimeout(breathInt);
+  clearInterval(countdownInt);
+
+  initAudio();
+  isRunning=false;
+
+  const g=document.getElementById("guide");
+  const timer=document.getElementById("timer");
+  const c=document.getElementById("circle");
+
+  timer.style.visibility="hidden";
+  timer.innerText="";
+  c.style.transform="scale(1)";
+  g.innerText="楽で安定した姿勢";
+
+  let count=3;
+
+  countdownInt=setInterval(()=>{
+    g.innerText=`楽で安定した姿勢\n\n${count}`;
+    playTone(500,0.2,0.04);
+    count--;
+
+    if(count<0){
+      clearInterval(countdownInt);
+      begin(duration);
+    }
+  },1000);
+}
+
+// 呼吸を安定した状態マシンに変更
+function begin(t){
+  isRunning=true;
+
+  const timer=document.getElementById("timer");
+  const g=document.getElementById("guide");
+  const c=document.getElementById("circle");
+
+  timer.style.visibility="visible";
+
+  if(soundEnabled){
+    try{ droneOsc?.stop(); }catch(e){}
+
+    droneOsc = audioCtx.createOscillator();
+    droneGain = audioCtx.createGain();
+
+    droneOsc.type='sine';
+    droneOsc.frequency.value=80;
+
+    droneOsc.connect(droneGain).connect(audioCtx.destination);
+
+    droneGain.gain.setValueAtTime(0.0001,audioCtx.currentTime);
+    droneGain.gain.exponentialRampToValueAtTime(0.05,audioCtx.currentTime+2);
+
+    droneOsc.start();
+  }
+
+  let time=t;
+
+  function breathCycle(){
+    if(!isRunning) return;
+
+    // 吸う
+    g.innerText="吸う";
+    c.style.transform="scale(1.4)";
+    playTone(600,0.2,0.03);
+
+    breathInt = setTimeout(()=>{
+      if(!isRunning) return;
+
+      // 止める
+      g.innerText="止める";
+      playTone(400,0.15,0.03);
+
+      setTimeout(()=>{
+        if(!isRunning) return;
+
+        // 吐く
+        g.innerText="吐く";
+        c.style.transform="scale(1)";
+        playTone(500,0.2,0.03);
+
+        breathInt = setTimeout(breathCycle, 4000);
+
+      },1000);
+
+    },4000);
+  }
+
+  breathCycle();
+
+  timerInt=setInterval(()=>{
+    let m=String(Math.floor(time/60)).padStart(2,'0');
+    let s=String(time%60).padStart(2,'0');
+    timer.innerText=`${m}:${s}`;
+
+    if(time<=0){
+      isRunning=false;
+
+      clearInterval(timerInt);
+      clearTimeout(breathInt);
+
+      timer.innerText="00:00";
+      g.innerText="そのまま、整う";
+
+      playTone(880,0.8,0.07);
+
+      setTimeout(()=>{
+        g.innerText="そのまま、整う\n\n☕ teaをどうぞ";
+
+        if(currentMode==='day'){
+          if(document.querySelectorAll('.confetti').length < 150){
+            for(let i=0;i<35;i++){
+              let d=document.createElement("div");
+              d.className="confetti";
+              d.style.left=Math.random()*100+"vw";
+              d.style.background=`hsl(${Math.random()*360},70%,70%)`;
+              d.style.setProperty('--x',(Math.random()*120-60)+'px');
+              d.style.setProperty('--dur',(5+Math.random()*4)+'s');
+              document.body.appendChild(d);
+              d.addEventListener('animationend',()=>d.remove());
+            }
+          }
+        } else {
+          for(let i=0;i<25;i++){
+            let d=document.createElement("div");
+            d.className="star";
+            d.style.left=Math.random()*100+"vw";
+            d.style.top=Math.random()*100+"vh";
+            document.body.appendChild(d);
+            setTimeout(()=>d.remove(),4000);
+          }
+        }
+      },1200);
+
+      return;
+    }
+
+    time--;
+  },1000);
+}
+</script>
+</body>
+</html>
